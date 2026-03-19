@@ -1,0 +1,79 @@
+{
+  "name": "W4 - Scheduler + Publisher (Twitter/X)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "publisher",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 200],
+      "webhookId": "publisher"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const body = $input.first().json.body;\nconst tweet = (body.tweet || '').replace(/\"/g, \"'\");\nconst topic = body.topic || '';\nreturn [{ json: { topic, tweet, posted_at: new Date().toISOString() } }];"
+      },
+      "id": "node-002",
+      "name": "Prepare Tweet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.twitter.com/2/tweets",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "twitterOAuth1Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\": \"{{ $json.tweet }}\"}",
+        "options": {}
+      },
+      "id": "node-003",
+      "name": "Post Tweet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const response = $input.first().json;\nconst tweetId = response.data ? response.data.id : null;\nconst prev = $('Prepare Tweet').first().json;\nreturn [{ json: { success: !!tweetId, tweet_id: tweetId, tweet_url: tweetId ? `https://twitter.com/i/web/status/${tweetId}` : null, topic: prev.topic, tweet: prev.tweet, posted_at: prev.posted_at, platform: 'Twitter/X' } }];"
+      },
+      "id": "node-004",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "node-005",
+      "name": "Respond with Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1120, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": { "main": [[{ "node": "Prepare Tweet",       "type": "main", "index": 0 }]] },
+    "Prepare Tweet":   { "main": [[{ "node": "Post Tweet",           "type": "main", "index": 0 }]] },
+    "Post Tweet":      { "main": [[{ "node": "Format Result",        "type": "main", "index": 0 }]] },
+    "Format Result":   { "main": [[{ "node": "Respond with Result",  "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}

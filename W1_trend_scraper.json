@@ -1,0 +1,87 @@
+{
+  "name": "W1 - Trend Scraper",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "hours", "hoursInterval": 6 }] }
+      },
+      "id": "node-001",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://trends24.in/united-states/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "User-Agent", "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36" }]
+        },
+        "options": { "response": { "response": { "responseFormat": "text" } } }
+      },
+      "id": "node-002",
+      "name": "Fetch Trends24 Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const html = $input.first().json.data || '';\nconst matches = [...html.matchAll(/class=\"trend-card__list\"[^>]*>([\\s\\S]*?)<\\/ol>/g)];\nconst trends = [];\nfor (const match of matches) {\n  const items = [...match[1].matchAll(/<a[^>]*href=\"([^\"]+)\"[^>]*>([^<]+)<\\/a>/g)];\n  for (const item of items) {\n    const topic = item[2].trim();\n    if (topic && !trends.find(t => t.topic === topic)) {\n      trends.push({ rank: trends.length + 1, topic, tweet_volume: 'N/A', trend_url: 'https://twitter.com/search?q=' + encodeURIComponent(topic), scraped_at: new Date().toISOString(), platform: 'Twitter/X' });\n    }\n    if (trends.length >= 5) break;\n  }\n  if (trends.length >= 5) break;\n}\nif (trends.length === 0) {\n  return [{ json: { rank: 1, topic: 'Artificial Intelligence', tweet_volume: 'N/A', trend_url: 'https://twitter.com/search?q=ArtificialIntelligence', scraped_at: new Date().toISOString(), platform: 'Twitter/X' } }];\n}\nreturn trends.map(t => ({ json: t }));"
+      },
+      "id": "node-003",
+      "name": "Parse Top 5 Trends",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f1", "name": "rank",         "value": "={{ $json.rank }}",         "type": "number" },
+            { "id": "f2", "name": "topic",        "value": "={{ $json.topic }}",        "type": "string" },
+            { "id": "f3", "name": "tweet_volume", "value": "={{ $json.tweet_volume }}", "type": "string" },
+            { "id": "f4", "name": "trend_url",    "value": "={{ $json.trend_url }}",    "type": "string" },
+            { "id": "f5", "name": "scraped_at",   "value": "={{ $json.scraped_at }}",   "type": "string" },
+            { "id": "f6", "name": "platform",     "value": "Twitter/X",                "type": "string" }
+          ]
+        }
+      },
+      "id": "node-004",
+      "name": "Format Trend Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_W2_WEBHOOK_URL_HERE",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"trends\": {{ JSON.stringify([$json]) }}\n}",
+        "options": {}
+      },
+      "id": "node-005",
+      "name": "Send to Content Generator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 200]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger":    { "main": [[{ "node": "Fetch Trends24 Page",        "type": "main", "index": 0 }]] },
+    "Fetch Trends24 Page": { "main": [[{ "node": "Parse Top 5 Trends",         "type": "main", "index": 0 }]] },
+    "Parse Top 5 Trends":  { "main": [[{ "node": "Format Trend Data",          "type": "main", "index": 0 }]] },
+    "Format Trend Data":   { "main": [[{ "node": "Send to Content Generator",  "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}

@@ -1,0 +1,102 @@
+{
+  "name": "W3 - Image Generator (Hugging Face)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "image-generator-free",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 200],
+      "webhookId": "image-generator-free"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const body = $input.first().json.body;\nconst topic = body.topic || '';\nconst tweet = body.tweet || '';\nconst prompt = `Professional social media image about: ${topic}. Clean modern design, vibrant colors, no text, suitable for Twitter/X post, high quality, 4k`;\nreturn [{ json: { topic, tweet, image_prompt: prompt } }];"
+      },
+      "id": "node-002",
+      "name": "Build Image Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer YOUR_HUGGINGFACE_TOKEN_HERE" },
+            { "name": "Content-Type",  "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputs\": \"{{ $json.image_prompt }}\",\n  \"parameters\": {\n    \"negative_prompt\": \"text, watermark, logo, blurry, low quality\",\n    \"num_inference_steps\": 30,\n    \"guidance_scale\": 7.5\n  }\n}",
+        "options": { "response": { "response": { "responseFormat": "file" } } }
+      },
+      "id": "node-003",
+      "name": "Hugging Face - Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const topic = $('Build Image Prompt').first().json.topic;\nconst tweet = $('Build Image Prompt').first().json.tweet;\nconst prompt = $('Build Image Prompt').first().json.image_prompt;\nreturn [{ json: { topic, tweet, image_prompt: prompt, image_ready: true, generated_at: new Date().toISOString(), platform: 'Twitter/X', status: 'ready_to_post' } }];"
+      },
+      "id": "node-004",
+      "name": "Format Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_W4_WEBHOOK_URL_HERE",
+        "sendHeaders": true,
+        "headerParameters": { "parameters": [{ "name": "Content-Type", "value": "application/json" }] },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"topic\": \"{{ $json.topic }}\",\n  \"tweet\": \"{{ $json.tweet }}\",\n  \"status\": \"{{ $json.status }}\"\n}",
+        "options": {}
+      },
+      "id": "node-005",
+      "name": "Send to Publisher",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "node-006",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger":           { "main": [[{ "node": "Build Image Prompt",          "type": "main", "index": 0 }]] },
+    "Build Image Prompt":        { "main": [[{ "node": "Hugging Face - Generate Image","type": "main", "index": 0 }]] },
+    "Hugging Face - Generate Image":{ "main": [[{ "node": "Format Output",            "type": "main", "index": 0 }]] },
+    "Format Output":             { "main": [[{ "node": "Send to Publisher",            "type": "main", "index": 0 }]] },
+    "Send to Publisher":         { "main": [[{ "node": "Respond",                      "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}

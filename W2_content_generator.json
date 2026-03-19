@@ -1,0 +1,104 @@
+{
+  "name": "W2 - Content Generator (Groq AI)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "content-generator-free",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 200],
+      "webhookId": "content-generator-free"
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const body = $input.first().json.body;\nconst trends = Array.isArray(body.trends) ? body.trends : [body.trends];\nreturn trends.map(t => ({ json: t }));"
+      },
+      "id": "node-002",
+      "name": "Extract Trends",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer YOUR_GROQ_API_KEY_HERE" },
+            { "name": "Content-Type",  "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    { \"role\": \"system\", \"content\": \"You are a professional Twitter/X content writer. Write concise, informative, and engaging tweets. Always stay under 280 characters including hashtags.\" },\n    { \"role\": \"user\",   \"content\": \"Write a single professional tweet (max 280 chars) about this trending topic: {{ $json.topic }}. Include 2-3 relevant hashtags. Be informative and insightful. Reply with ONLY the tweet text, nothing else.\" }\n  ],\n  \"max_tokens\": 150,\n  \"temperature\": 0.7\n}",
+        "options": {}
+      },
+      "id": "node-003",
+      "name": "Groq AI - Write Tweet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 200]
+    },
+    {
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const response = $input.first().json;\nconst tweet = response.choices[0].message.content.trim();\nconst trend = $('Extract Trends').first().json;\nreturn [{ json: { rank: trend.rank, topic: trend.topic, tweet, tweet_length: tweet.length, tweet_volume: trend.tweet_volume, trend_url: trend.trend_url, generated_at: new Date().toISOString(), platform: 'Twitter/X', status: 'ready_to_post' } }];"
+      },
+      "id": "node-004",
+      "name": "Format Tweet Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "YOUR_W3_WEBHOOK_URL_HERE",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "topic", "value": "=={{ $json.topic }}" },
+            { "name": "tweet", "value": "=={{ $json.tweet.replace(/\"/g, \"'\") }}" }
+          ]
+        },
+        "options": { "response": { "response": { "responseFormat": "text" } } }
+      },
+      "id": "node-005",
+      "name": "Send to Image Generator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "node-006",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger":      { "main": [[{ "node": "Extract Trends",        "type": "main", "index": 0 }]] },
+    "Extract Trends":       { "main": [[{ "node": "Groq AI - Write Tweet", "type": "main", "index": 0 }]] },
+    "Groq AI - Write Tweet":{ "main": [[{ "node": "Format Tweet Output",   "type": "main", "index": 0 }]] },
+    "Format Tweet Output":  { "main": [[{ "node": "Send to Image Generator","type": "main", "index": 0 }]] },
+    "Send to Image Generator":{ "main": [[{ "node": "Respond",             "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1
+}
